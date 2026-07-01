@@ -5,6 +5,8 @@ After=network.target
 [Service]
 Type=simple
 WorkingDirectory=/home/ec2-user/kancha
+User=ec2-user
+Group=ec2-user
 EnvironmentFile=/home/ec2-user/kancha/.env
 ExecStart=/home/ec2-user/kancha/.venv/bin/python -m kancha.main
 Restart=always
