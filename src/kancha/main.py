@@ -1,5 +1,6 @@
 # src/kancha/main.py
 import asyncio
+from zoneinfo import ZoneInfo
 
 from anthropic import Anthropic
 
@@ -58,7 +59,11 @@ def build_app(env_path: str | None = None):
         await telegram_interface.send_message(config.telegram_german_chat_id, text)
 
     telegram_interface.schedule_daily(
-        german_daily_push, hour=8, minute=0, job_id="german-daily-push"
+        german_daily_push,
+        hour=8,
+        minute=0,
+        job_id="german-daily-push",
+        tzinfo=ZoneInfo("Europe/Berlin"),
     )
 
     scheduler = SchedulerService()

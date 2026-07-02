@@ -124,3 +124,26 @@ def test_schedule_daily_registers_job_queue_job():
     mock_app.job_queue.run_daily.assert_called_once_with(
         callback, time=datetime.time(hour=8, minute=0), name="daily-job"
     )
+
+
+def test_schedule_daily_passes_through_tzinfo():
+    from zoneinfo import ZoneInfo
+
+    core_agent = FakeCoreAgent()
+    interface = TelegramInterface(
+        token="test-token", allowed_chat_ids={123}, core_agent=core_agent
+    )
+
+    mock_app = MagicMock()
+    mock_app.job_queue.run_daily = MagicMock()
+    interface._app = mock_app
+
+    async def callback(context):
+        pass
+
+    tz = ZoneInfo("Europe/Berlin")
+    interface.schedule_daily(callback, hour=8, minute=0, job_id="daily-job", tzinfo=tz)
+
+    mock_app.job_queue.run_daily.assert_called_once_with(
+        callback, time=datetime.time(hour=8, minute=0, tzinfo=tz), name="daily-job"
+    )

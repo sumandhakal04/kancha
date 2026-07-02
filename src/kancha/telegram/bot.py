@@ -25,9 +25,9 @@ class TelegramInterface:
             callback, interval=minutes * 60, first=0, name=job_id
         )
 
-    def schedule_daily(self, callback, hour: int, minute: int, job_id: str) -> None:
+    def schedule_daily(self, callback, hour: int, minute: int, job_id: str, tzinfo=None) -> None:
         self._app.job_queue.run_daily(
-            callback, time=datetime.time(hour=hour, minute=minute), name=job_id
+            callback, time=datetime.time(hour=hour, minute=minute, tzinfo=tzinfo), name=job_id
         )
 
     def run(self) -> None:
