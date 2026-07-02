@@ -49,5 +49,5 @@ def test_build_app_routes_message_end_to_end(tmp_path, monkeypatch):
     assert (
         result
         == "No email draft is currently in progress. New emails get drafted "
-        "automatically every 15 minutes."
+        "automatically every 5 minutes."
     )

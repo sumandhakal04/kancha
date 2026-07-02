@@ -35,7 +35,7 @@ class EmailCapability:
         if self._pending is None:
             return (
                 "No email draft is currently in progress. New emails get "
-                "drafted automatically every 15 minutes."
+                "drafted automatically every 5 minutes."
             )
 
         response = self._client.messages.create(
