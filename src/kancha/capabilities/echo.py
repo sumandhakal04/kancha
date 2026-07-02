@@ -1,3 +1,7 @@
+def _extract_text(response) -> str:
+    return next(block.text for block in response.content if block.type == "text")
+
+
 class EchoCapability:
     name = "echo"
 
@@ -10,4 +14,4 @@ class EchoCapability:
             max_tokens=256,
             messages=[{"role": "user", "content": message}],
         )
-        return response.content[0].text
+        return _extract_text(response)

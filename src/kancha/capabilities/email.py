@@ -1,0 +1,80 @@
+from kancha.gmail.client import get_message, list_unread_message_ids
+from kancha.gmail.processed import is_processed, mark_processed
+
+
+def _extract_text(response) -> str:
+    return next(block.text for block in response.content if block.type == "text")
+
+
+class EmailCapability:
+    name = "email"
+
+    def __init__(self, client, gmail_service, db_conn):
+        self._client = client
+        self._gmail_service = gmail_service
+        self._db_conn = db_conn
+        self._pending: dict | None = None
+
+    def check_for_new_emails(self) -> list[str]:
+        messages = []
+        for message_id in list_unread_message_ids(self._gmail_service):
+            if is_processed(self._db_conn, message_id):
+                continue
+            message = get_message(self._gmail_service, message_id)
+            draft = self._draft_reply(message["body"])
+            text = (
+                f"New email from {message['from']} — {message['subject']}\n\n"
+                f"Original:\n{message['body']}\n\nDraft reply:\n{draft}"
+            )
+            mark_processed(self._db_conn, message_id)
+            self._pending = {"original_body": message["body"], "draft": draft}
+            messages.append(text)
+        return messages
+
+    def handle(self, message: str) -> str:
+        if self._pending is None:
+            return (
+                "No email draft is currently in progress. New emails get "
+                "drafted automatically every 5 minutes."
+            )
+
+        response = self._client.messages.create(
+            model="claude-sonnet-5",
+            max_tokens=1024,
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        "Original email:\n"
+                        f"{self._pending['original_body']}\n\n"
+                        "Current draft reply:\n"
+                        f"{self._pending['draft']}\n\n"
+                        "User instruction:\n"
+                        f"{message}\n\n"
+                        "Respond to the user's instruction. This may mean "
+                        "revising the draft reply, translating the original "
+                        "email, or something else they're asking for."
+                    ),
+                }
+            ],
+        )
+        result = _extract_text(response)
+        self._pending["draft"] = result
+        return result
+
+    def _draft_reply(self, original_body: str) -> str:
+        response = self._client.messages.create(
+            model="claude-sonnet-5",
+            max_tokens=1024,
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        "Draft a reply to this email. Match the reply's "
+                        "language to the original email's language.\n\n"
+                        f"Original email:\n{original_body}"
+                    ),
+                }
+            ],
+        )
+        return _extract_text(response)

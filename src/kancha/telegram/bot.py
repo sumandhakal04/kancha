@@ -15,5 +15,13 @@ class TelegramInterface:
         reply = self._core_agent.handle_message(update.message.text)
         await update.message.reply_text(reply)
 
+    async def send_message(self, text: str) -> None:
+        await self._app.bot.send_message(chat_id=self._allowed_chat_id, text=text)
+
+    def schedule_repeating(self, callback, minutes: int, job_id: str) -> None:
+        self._app.job_queue.run_repeating(
+            callback, interval=minutes * 60, first=0, name=job_id
+        )
+
     def run(self) -> None:
         self._app.run_polling()

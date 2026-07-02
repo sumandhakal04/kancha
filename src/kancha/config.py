@@ -10,6 +10,8 @@ class Config:
     telegram_bot_token: str
     telegram_main_chat_id: int
     db_path: str
+    gmail_credentials_path: str
+    gmail_token_path: str
 
 
 def _require_env(name: str) -> str:
@@ -34,4 +36,8 @@ def load_config(env_path: str | None = None) -> Config:
         telegram_bot_token=_require_env("TELEGRAM_BOT_TOKEN"),
         telegram_main_chat_id=_require_env_int("TELEGRAM_MAIN_CHAT_ID"),
         db_path=os.environ.get("KANCHA_DB_PATH", "kancha.db"),
+        gmail_credentials_path=os.environ.get(
+            "GMAIL_CREDENTIALS_PATH", "credentials.json"
+        ),
+        gmail_token_path=os.environ.get("GMAIL_TOKEN_PATH", "token.json"),
     )
