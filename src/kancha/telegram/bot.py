@@ -1,3 +1,4 @@
+import asyncio
 import datetime
 
 from telegram import Update
@@ -14,7 +15,9 @@ class TelegramInterface:
     async def _on_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if update.effective_chat is None or update.effective_chat.id not in self._allowed_chat_ids:
             return
-        reply = self._core_agent.handle_message(update.message.text, update.effective_chat.id)
+        reply = await asyncio.to_thread(
+            self._core_agent.handle_message, update.message.text, update.effective_chat.id
+        )
         await update.message.reply_text(reply)
 
     async def send_message(self, chat_id: int, text: str) -> None:
