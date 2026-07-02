@@ -1,1 +1,11 @@
 docs/superpowers/
+.venv/
+__pycache__/
+*.pyc
+*.db
+.env
+.DS_Store
+*.egg-info/
+cover-letters/
+credentials.json
+token.json
