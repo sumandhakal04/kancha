@@ -1,5 +1,6 @@
 from kancha.gmail.client import get_message, list_unread_message_ids
-from kancha.gmail.processed import is_processed, mark_processed
+from kancha.gmail.processed import is_processed
+from kancha.gmail.processed import mark_processed as _mark_processed
 
 
 _TELEGRAM_MAX_MESSAGE_LENGTH = 4096
@@ -19,18 +20,26 @@ class EmailCapability:
         self._db_conn = db_conn
         self._pending: dict | None = None
 
-    def check_for_new_emails(self) -> list[str]:
-        messages = []
+    def check_for_new_emails(self) -> list[tuple[str, str]]:
+        """Returns (message_id, text) pairs for new, unprocessed emails.
+
+        Does not mark emails processed — the caller must call
+        mark_processed(message_id) once it has confirmed delivery, so a
+        failed send doesn't silently drop the email forever.
+        """
+        results = []
         for message_id in list_unread_message_ids(self._gmail_service):
             if is_processed(self._db_conn, message_id):
                 continue
             message = get_message(self._gmail_service, message_id)
             draft = self._draft_reply(message["body"])
             text = self._format_new_email_message(message, draft)
-            mark_processed(self._db_conn, message_id)
             self._pending = {"original_body": message["body"], "draft": draft}
-            messages.append(text)
-        return messages
+            results.append((message_id, text))
+        return results
+
+    def mark_processed(self, message_id: str) -> None:
+        _mark_processed(self._db_conn, message_id)
 
     def _format_new_email_message(self, message: dict, draft: str) -> str:
         header = f"New email from {message['from']} — {message['subject']}\n\nOriginal:\n"
@@ -47,7 +56,7 @@ class EmailCapability:
         if self._pending is None:
             return (
                 "No email draft is currently in progress. New emails get "
-                "drafted automatically every 5 minutes."
+                "drafted automatically every 1 minute."
             )
 
         response = self._client.messages.create(

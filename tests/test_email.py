@@ -2,7 +2,7 @@ import base64
 from unittest.mock import MagicMock
 
 from kancha.capabilities.email import EmailCapability
-from kancha.gmail.processed import init_schema
+from kancha.gmail.processed import init_schema, is_processed
 from kancha.storage.db import get_connection
 
 
@@ -48,8 +48,43 @@ def test_check_for_new_emails_drafts_and_returns_message(tmp_path):
     messages = capability.check_for_new_emails()
 
     assert len(messages) == 1
-    assert "Original body" in messages[0]
-    assert "Drafted reply text" in messages[0]
+    message_id, text = messages[0]
+    assert message_id == "msg-1"
+    assert "Original body" in text
+    assert "Drafted reply text" in text
+
+
+def test_check_for_new_emails_does_not_mark_processed(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", "Original body")
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+
+    capability.check_for_new_emails()
+
+    # Marking processed is the caller's job, done only after a confirmed
+    # delivery — a failed send must not silently drop the email forever.
+    assert is_processed(db_conn, "msg-1") is False
+
+
+def test_mark_processed_prevents_reprocessing(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", "Original body")
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+
+    first = capability.check_for_new_emails()
+    capability.mark_processed("msg-1")
+    second = capability.check_for_new_emails()
+
+    assert len(first) == 1
+    assert len(second) == 0
 
 
 def test_check_for_new_emails_truncates_long_original_body(tmp_path):
@@ -65,9 +100,10 @@ def test_check_for_new_emails_truncates_long_original_body(tmp_path):
     messages = capability.check_for_new_emails()
 
     assert len(messages) == 1
-    assert len(messages[0]) <= 4096
-    assert "...[truncated]" in messages[0]
-    assert "Drafted reply text" in messages[0]
+    _message_id, text = messages[0]
+    assert len(text) <= 4096
+    assert "...[truncated]" in text
+    assert "Drafted reply text" in text
     # The full, untruncated body is still kept for handle()'s prompt context.
     assert capability._pending["original_body"] == long_body
 
@@ -82,6 +118,7 @@ def test_check_for_new_emails_skips_already_processed(tmp_path):
     )
 
     first = capability.check_for_new_emails()
+    capability.mark_processed("msg-1")
     second = capability.check_for_new_emails()
 
     assert len(first) == 1
