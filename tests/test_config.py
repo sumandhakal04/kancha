@@ -9,16 +9,19 @@ def test_load_config_reads_env_vars(tmp_path, monkeypatch):
         "ANTHROPIC_API_KEY=test-key\n"
         "TELEGRAM_BOT_TOKEN=test-token\n"
         "TELEGRAM_MAIN_CHAT_ID=123456\n"
+        "TELEGRAM_GERMAN_CHAT_ID=654321\n"
     )
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_MAIN_CHAT_ID", raising=False)
+    monkeypatch.delenv("TELEGRAM_GERMAN_CHAT_ID", raising=False)
 
     config = load_config(str(env_file))
 
     assert config.anthropic_api_key == "test-key"
     assert config.telegram_bot_token == "test-token"
     assert config.telegram_main_chat_id == 123456
+    assert config.telegram_german_chat_id == 654321
     assert config.db_path == "kancha.db"
 
 
@@ -54,10 +57,12 @@ def test_load_config_defaults_gmail_paths(tmp_path, monkeypatch):
         "ANTHROPIC_API_KEY=test-key\n"
         "TELEGRAM_BOT_TOKEN=test-token\n"
         "TELEGRAM_MAIN_CHAT_ID=123456\n"
+        "TELEGRAM_GERMAN_CHAT_ID=654321\n"
     )
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
     monkeypatch.delenv("TELEGRAM_MAIN_CHAT_ID", raising=False)
+    monkeypatch.delenv("TELEGRAM_GERMAN_CHAT_ID", raising=False)
     monkeypatch.delenv("GMAIL_CREDENTIALS_PATH", raising=False)
     monkeypatch.delenv("GMAIL_TOKEN_PATH", raising=False)
 
