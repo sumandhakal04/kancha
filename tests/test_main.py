@@ -34,7 +34,7 @@ def test_build_app_routes_message_end_to_end(tmp_path, monkeypatch):
     monkeypatch.delenv("TELEGRAM_MAIN_CHAT_ID", raising=False)
 
     fake_message = MagicMock()
-    fake_message.content = [MagicMock(text="mocked reply")]
+    fake_message.content = [MagicMock(type="text", text="mocked reply")]
     fake_anthropic_client = MagicMock()
     fake_anthropic_client.messages.create.return_value = fake_message
     fake_gmail_service = MagicMock()

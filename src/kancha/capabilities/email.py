@@ -2,6 +2,10 @@ from kancha.gmail.client import get_message, list_unread_message_ids
 from kancha.gmail.processed import is_processed, mark_processed
 
 
+def _extract_text(response) -> str:
+    return next(block.text for block in response.content if block.type == "text")
+
+
 class EmailCapability:
     name = "email"
 
@@ -54,7 +58,7 @@ class EmailCapability:
                 }
             ],
         )
-        result = response.content[0].text
+        result = _extract_text(response)
         self._pending["draft"] = result
         return result
 
@@ -73,4 +77,4 @@ class EmailCapability:
                 }
             ],
         )
-        return response.content[0].text
+        return _extract_text(response)

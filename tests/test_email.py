@@ -30,7 +30,7 @@ def _fake_gmail_service(message_id: str, from_addr: str, subject: str, body: str
 
 def _fake_claude_client(reply_text: str):
     fake_message = MagicMock()
-    fake_message.content = [MagicMock(text=reply_text)]
+    fake_message.content = [MagicMock(type="text", text=reply_text)]
     fake_client = MagicMock()
     fake_client.messages.create.return_value = fake_message
     return fake_client
@@ -91,7 +91,7 @@ def test_handle_revises_pending_draft(tmp_path):
     capability.check_for_new_emails()
 
     claude_client.messages.create.return_value.content = [
-        MagicMock(text="Shorter revised reply")
+        MagicMock(type="text", text="Shorter revised reply")
     ]
     result = capability.handle("make it shorter")
 
