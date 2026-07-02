@@ -67,7 +67,7 @@ def build_app(env_path: str | None = None):
                 continue
             await asyncio.to_thread(email.mark_processed, message_id)
 
-    telegram_interface.schedule_repeating(poll_gmail, minutes=1, job_id="gmail-poll")
+    telegram_interface.schedule_repeating(poll_gmail, minutes=5, job_id="gmail-poll")
 
     async def german_daily_push(context) -> None:
         text = await asyncio.to_thread(german.daily_push)
