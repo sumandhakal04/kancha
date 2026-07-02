@@ -39,6 +39,63 @@ class GermanCapability:
         return _extract_text(response)
 
     def handle(self, message: str) -> str:
+        if self._classify_intent(message) == "analysis":
+            return self._analyse_mistakes()
+        return self._chat(message)
+
+    def _classify_intent(self, message: str) -> str:
+        response = self._client.messages.create(
+            model="claude-haiku-4-5",
+            max_tokens=10,
+            thinking={"type": "disabled"},
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        "Classify this message from a German language "
+                        "learner talking to their tutor bot. Respond with "
+                        "exactly one word: 'analysis' if they're asking for "
+                        "a summary or analysis of their mistakes, "
+                        "weaknesses, or progress (e.g. 'analyse my "
+                        "mistakes', 'what are my shortcomings', 'how am I "
+                        "doing'), or 'chat' for a normal conversational "
+                        "message.\n\n"
+                        f"Message: {message}"
+                    ),
+                }
+            ],
+        )
+        classification = _extract_text(response).strip().lower()
+        return "analysis" if "analysis" in classification else "chat"
+
+    def _analyse_mistakes(self) -> str:
+        notes = recent_notes(self._db_conn, limit=20)
+        if not notes:
+            return (
+                "No recurring mistakes tracked yet — keep practicing and "
+                "I'll start noticing patterns!"
+            )
+        response = self._client.messages.create(
+            model="claude-sonnet-5",
+            max_tokens=1024,
+            messages=[
+                {
+                    "role": "user",
+                    "content": (
+                        "You are a German B2 tutor. Below are recurring "
+                        "mistakes and gaps recorded from a learner's "
+                        "practice sessions. Write a helpful, encouraging "
+                        "summary in English of the patterns you notice and "
+                        "what they should focus on, quoting German examples "
+                        "where useful.\n\n"
+                        f"Recorded notes: {'; '.join(notes)}"
+                    ),
+                }
+            ],
+        )
+        return _extract_text(response)
+
+    def _chat(self, message: str) -> str:
         notes = recent_notes(self._db_conn, limit=5)
         notes_context = (
             f"The learner has recently struggled with: {'; '.join(notes)}.\n\n"
@@ -48,6 +105,7 @@ class GermanCapability:
         response = self._client.messages.create(
             model="claude-sonnet-5",
             max_tokens=1024,
+            thinking={"type": "disabled"},
             messages=[
                 {
                     "role": "user",
