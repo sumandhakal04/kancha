@@ -3,6 +3,7 @@ import asyncio
 from zoneinfo import ZoneInfo
 
 from anthropic import Anthropic
+from telegram.error import TelegramError
 
 from kancha.agent.core import CoreAgent
 from kancha.capabilities.echo import EchoCapability
@@ -11,6 +12,7 @@ from kancha.capabilities.german import GermanCapability
 from kancha.config import load_config
 from kancha.german.notes import init_schema as init_german_schema
 from kancha.gmail.client import build_gmail_service
+from kancha.gmail.delivery_attempts import init_schema as init_delivery_attempts_schema
 from kancha.gmail.processed import init_schema as init_gmail_schema
 from kancha.scheduler.scheduler import SchedulerService
 from kancha.storage.db import get_connection
@@ -24,6 +26,7 @@ def build_app(env_path: str | None = None):
 
     db_conn = get_connection(config.db_path)
     init_gmail_schema(db_conn)
+    init_delivery_attempts_schema(db_conn)
     init_german_schema(db_conn)
 
     gmail_service = build_gmail_service(
@@ -50,7 +53,18 @@ def build_app(env_path: str | None = None):
     async def poll_gmail(context) -> None:
         new_emails = await asyncio.to_thread(email.check_for_new_emails)
         for message_id, text in new_emails:
-            await telegram_interface.send_message(config.telegram_main_chat_id, text)
+            try:
+                await telegram_interface.send_message(config.telegram_main_chat_id, text)
+            except TelegramError:
+                gave_up = await asyncio.to_thread(email.record_delivery_failure, message_id)
+                if gave_up:
+                    await asyncio.to_thread(email.mark_processed, message_id)
+                    await telegram_interface.send_message(
+                        config.telegram_main_chat_id,
+                        f"Gave up delivering the draft for message {message_id} "
+                        "after repeated failures — check the logs.",
+                    )
+                continue
             await asyncio.to_thread(email.mark_processed, message_id)
 
     telegram_interface.schedule_repeating(poll_gmail, minutes=1, job_id="gmail-poll")

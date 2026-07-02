@@ -1,10 +1,12 @@
 from kancha.gmail.client import get_message, list_unread_message_ids
+from kancha.gmail.delivery_attempts import clear_attempts, record_attempt
 from kancha.gmail.processed import is_processed
 from kancha.gmail.processed import mark_processed as _mark_processed
 
 
 _TELEGRAM_MAX_MESSAGE_LENGTH = 4096
 _TRUNCATION_MARKER = "...[truncated]"
+_MAX_DELIVERY_ATTEMPTS = 3
 
 
 def _extract_text(response) -> str:
@@ -39,7 +41,18 @@ class EmailCapability:
         return results
 
     def mark_processed(self, message_id: str) -> None:
+        clear_attempts(self._db_conn, message_id)
         _mark_processed(self._db_conn, message_id)
+
+    def record_delivery_failure(self, message_id: str) -> bool:
+        """Records a failed delivery attempt for message_id.
+
+        Returns True once _MAX_DELIVERY_ATTEMPTS has been reached, telling
+        the caller to give up retrying (a persistently-failing send should
+        not be redrafted and retried forever).
+        """
+        attempts = record_attempt(self._db_conn, message_id)
+        return attempts >= _MAX_DELIVERY_ATTEMPTS
 
     def _format_new_email_message(self, message: dict, draft: str) -> str:
         header = f"New email from {message['from']} — {message['subject']}\n\nOriginal:\n"
