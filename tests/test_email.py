@@ -52,6 +52,26 @@ def test_check_for_new_emails_drafts_and_returns_message(tmp_path):
     assert "Drafted reply text" in messages[0]
 
 
+def test_check_for_new_emails_truncates_long_original_body(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    long_body = "x" * 10000
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", long_body)
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+
+    messages = capability.check_for_new_emails()
+
+    assert len(messages) == 1
+    assert len(messages[0]) <= 4096
+    assert "...[truncated]" in messages[0]
+    assert "Drafted reply text" in messages[0]
+    # The full, untruncated body is still kept for handle()'s prompt context.
+    assert capability._pending["original_body"] == long_body
+
+
 def test_check_for_new_emails_skips_already_processed(tmp_path):
     db_conn = get_connection(str(tmp_path / "test.db"))
     init_schema(db_conn)

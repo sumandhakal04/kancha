@@ -2,6 +2,10 @@ from kancha.gmail.client import get_message, list_unread_message_ids
 from kancha.gmail.processed import is_processed, mark_processed
 
 
+_TELEGRAM_MAX_MESSAGE_LENGTH = 4096
+_TRUNCATION_MARKER = "...[truncated]"
+
+
 def _extract_text(response) -> str:
     return next(block.text for block in response.content if block.type == "text")
 
@@ -22,14 +26,22 @@ class EmailCapability:
                 continue
             message = get_message(self._gmail_service, message_id)
             draft = self._draft_reply(message["body"])
-            text = (
-                f"New email from {message['from']} — {message['subject']}\n\n"
-                f"Original:\n{message['body']}\n\nDraft reply:\n{draft}"
-            )
+            text = self._format_new_email_message(message, draft)
             mark_processed(self._db_conn, message_id)
             self._pending = {"original_body": message["body"], "draft": draft}
             messages.append(text)
         return messages
+
+    def _format_new_email_message(self, message: dict, draft: str) -> str:
+        header = f"New email from {message['from']} — {message['subject']}\n\nOriginal:\n"
+        footer = f"\n\nDraft reply:\n{draft}"
+        original_body = message["body"]
+
+        budget = _TELEGRAM_MAX_MESSAGE_LENGTH - len(header) - len(footer) - len(_TRUNCATION_MARKER)
+        if len(original_body) > budget:
+            original_body = original_body[:max(budget, 0)] + _TRUNCATION_MARKER
+
+        return f"{header}{original_body}{footer}"
 
     def handle(self, message: str) -> str:
         if self._pending is None:
