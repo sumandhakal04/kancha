@@ -118,7 +118,24 @@ def test_handle_revises_pending_draft(tmp_path):
     assert result == "Shorter revised reply"
     call_kwargs = claude_client.messages.create.call_args.kwargs
     assert call_kwargs["model"] == "claude-sonnet-5"
+    assert call_kwargs["thinking"] == {"type": "disabled"}
     prompt = call_kwargs["messages"][0]["content"]
     assert "Original body" in prompt
     assert "Drafted reply text" in prompt
     assert "make it shorter" in prompt
+
+
+def test_draft_reply_uses_sonnet_with_thinking_disabled(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", "Original body")
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+
+    capability.check_for_new_emails()
+
+    call_kwargs = claude_client.messages.create.call_args.kwargs
+    assert call_kwargs["model"] == "claude-sonnet-5"
+    assert call_kwargs["thinking"] == {"type": "disabled"}
