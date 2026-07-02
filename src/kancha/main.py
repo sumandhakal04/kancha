@@ -42,7 +42,7 @@ def build_app(env_path: str | None = None):
         for text in messages:
             await telegram_interface.send_message(text)
 
-    telegram_interface.schedule_repeating(poll_gmail, minutes=15, job_id="gmail-poll")
+    telegram_interface.schedule_repeating(poll_gmail, minutes=5, job_id="gmail-poll")
 
     scheduler = SchedulerService()
     return telegram_interface, scheduler
