@@ -1,3 +1,4 @@
+# src/kancha/main.py
 import asyncio
 
 from anthropic import Anthropic
@@ -5,9 +6,11 @@ from anthropic import Anthropic
 from kancha.agent.core import CoreAgent
 from kancha.capabilities.echo import EchoCapability
 from kancha.capabilities.email import EmailCapability
+from kancha.capabilities.german import GermanCapability
 from kancha.config import load_config
+from kancha.german.notes import init_schema as init_german_schema
 from kancha.gmail.client import build_gmail_service
-from kancha.gmail.processed import init_schema
+from kancha.gmail.processed import init_schema as init_gmail_schema
 from kancha.scheduler.scheduler import SchedulerService
 from kancha.storage.db import get_connection
 from kancha.telegram.bot import TelegramInterface
@@ -19,30 +22,44 @@ def build_app(env_path: str | None = None):
     echo = EchoCapability(anthropic_client)
 
     db_conn = get_connection(config.db_path)
-    init_schema(db_conn)
+    init_gmail_schema(db_conn)
+    init_german_schema(db_conn)
+
     gmail_service = build_gmail_service(
         config.gmail_credentials_path, config.gmail_token_path
     )
     email = EmailCapability(
         client=anthropic_client, gmail_service=gmail_service, db_conn=db_conn
     )
+    german = GermanCapability(client=anthropic_client, db_conn=db_conn)
 
     core_agent = CoreAgent(
-        capabilities={"echo": echo, "email": email},
-        default_capability="email",
+        capabilities={"echo": echo, "email": email, "german": german},
+        channel_routing={
+            config.telegram_main_chat_id: "email",
+            config.telegram_german_chat_id: "german",
+        },
     )
     telegram_interface = TelegramInterface(
         token=config.telegram_bot_token,
-        allowed_chat_id=config.telegram_main_chat_id,
+        allowed_chat_ids={config.telegram_main_chat_id, config.telegram_german_chat_id},
         core_agent=core_agent,
     )
 
     async def poll_gmail(context) -> None:
         messages = await asyncio.to_thread(email.check_for_new_emails)
         for text in messages:
-            await telegram_interface.send_message(text)
+            await telegram_interface.send_message(config.telegram_main_chat_id, text)
 
     telegram_interface.schedule_repeating(poll_gmail, minutes=5, job_id="gmail-poll")
+
+    async def german_daily_push(context) -> None:
+        text = await asyncio.to_thread(german.daily_push)
+        await telegram_interface.send_message(config.telegram_german_chat_id, text)
+
+    telegram_interface.schedule_daily(
+        german_daily_push, hour=8, minute=0, job_id="german-daily-push"
+    )
 
     scheduler = SchedulerService()
     return telegram_interface, scheduler
