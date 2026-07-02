@@ -6,7 +6,7 @@ from kancha.capabilities.echo import EchoCapability
 def test_handle_returns_claude_response_text():
     fake_client = MagicMock()
     fake_message = MagicMock()
-    fake_message.content = [MagicMock(text="hello back")]
+    fake_message.content = [MagicMock(type="text", text="hello back")]
     fake_client.messages.create.return_value = fake_message
 
     capability = EchoCapability(fake_client)

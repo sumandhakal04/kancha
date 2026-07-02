@@ -1,0 +1,104 @@
+import base64
+from unittest.mock import MagicMock
+
+from kancha.capabilities.email import EmailCapability
+from kancha.gmail.processed import init_schema
+from kancha.storage.db import get_connection
+
+
+def _b64(text: str) -> str:
+    return base64.urlsafe_b64encode(text.encode()).decode()
+
+
+def _fake_gmail_service(message_id: str, from_addr: str, subject: str, body: str):
+    service = MagicMock()
+    service.users.return_value.messages.return_value.list.return_value.execute.return_value = {
+        "messages": [{"id": message_id}]
+    }
+    service.users.return_value.messages.return_value.get.return_value.execute.return_value = {
+        "payload": {
+            "headers": [
+                {"name": "Subject", "value": subject},
+                {"name": "From", "value": from_addr},
+            ],
+            "mimeType": "text/plain",
+            "body": {"data": _b64(body)},
+        }
+    }
+    return service
+
+
+def _fake_claude_client(reply_text: str):
+    fake_message = MagicMock()
+    fake_message.content = [MagicMock(type="text", text=reply_text)]
+    fake_client = MagicMock()
+    fake_client.messages.create.return_value = fake_message
+    return fake_client
+
+
+def test_check_for_new_emails_drafts_and_returns_message(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", "Original body")
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+
+    messages = capability.check_for_new_emails()
+
+    assert len(messages) == 1
+    assert "Original body" in messages[0]
+    assert "Drafted reply text" in messages[0]
+
+
+def test_check_for_new_emails_skips_already_processed(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", "Original body")
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+
+    first = capability.check_for_new_emails()
+    second = capability.check_for_new_emails()
+
+    assert len(first) == 1
+    assert len(second) == 0
+
+
+def test_handle_returns_no_draft_message_when_nothing_pending(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    capability = EmailCapability(
+        client=MagicMock(), gmail_service=MagicMock(), db_conn=db_conn
+    )
+
+    result = capability.handle("anything")
+
+    assert "No email draft" in result
+
+
+def test_handle_revises_pending_draft(tmp_path):
+    db_conn = get_connection(str(tmp_path / "test.db"))
+    init_schema(db_conn)
+    gmail_service = _fake_gmail_service("msg-1", "alice@example.com", "Hi", "Original body")
+    claude_client = _fake_claude_client("Drafted reply text")
+    capability = EmailCapability(
+        client=claude_client, gmail_service=gmail_service, db_conn=db_conn
+    )
+    capability.check_for_new_emails()
+
+    claude_client.messages.create.return_value.content = [
+        MagicMock(type="text", text="Shorter revised reply")
+    ]
+    result = capability.handle("make it shorter")
+
+    assert result == "Shorter revised reply"
+    call_kwargs = claude_client.messages.create.call_args.kwargs
+    assert call_kwargs["model"] == "claude-sonnet-5"
+    prompt = call_kwargs["messages"][0]["content"]
+    assert "Original body" in prompt
+    assert "Drafted reply text" in prompt
+    assert "make it shorter" in prompt
